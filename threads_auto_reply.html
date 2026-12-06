@@ -1,0 +1,481 @@
+﻿<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Threads Auto Reply + Đăng & Xóa bài + Thống kê (HTML)</title>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, sans-serif; }
+    body { margin: 0; padding: 16px; background: #f4f5f7; color: #1f2328; }
+    .container { max-width: 720px; margin: 0 auto; background: #fff; padding: 18px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    h2 { margin-top: 0; font-size: 20px; }
+    h3 { margin: 18px 0 6px; font-size: 15.5px; border-top: 1px solid #e5e7eb; padding-top: 14px; }
+    label { display: block; font-weight: 600; margin: 10px 0 4px; font-size: 14px; }
+    input, textarea, select, button { width: 100%; padding: 9px 10px; border: 1px solid #d0d7de; border-radius: 6px; font-size: 14px; }
+    textarea { min-height: 100px; font-family: Consolas, monospace; resize: vertical; }
+    .row { display: flex; gap: 10px; }
+    .row > div { flex: 1; }
+    .actions { display: flex; gap: 10px; margin-top: 12px; }
+    button { cursor: pointer; font-weight: 600; border: none; background: #111827; color: #fff; }
+    button:hover { opacity: 0.92; }
+    button.secondary { background: #4b5563; }
+    button.success { background: #15803d; }
+    button.danger { background: #b91c1c; }
+    button.info { background: #0369a1; }
+    button.small { width: auto; padding: 5px 10px; font-size: 12px; }
+    .btn-group { display: flex; gap: 6px; flex-shrink: 0; }
+    .post-list { margin-top: 10px; border: 1px solid #d0d7de; border-radius: 6px; max-height: 260px; overflow-y: auto; background: #fafafa; }
+    .post-item { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding: 8px 10px; border-bottom: 1px solid #e5e7eb; font-size: 13px; }
+    .post-item:last-child { border-bottom: none; }
+    .post-info { flex: 1; overflow: hidden; }
+    .post-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+    .post-id { font-size: 11.5px; color: #57606a; margin-top: 2px; }
+    .post-stats { font-size: 11.5px; color: #0369a1; margin-top: 4px; font-weight: 600; }
+    .log { margin-top: 14px; background: #0d1117; color: #e6edf3; padding: 12px; border-radius: 8px; height: 220px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12.5px; white-space: pre-wrap; }
+    .note { font-size: 12.5px; color: #57606a; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Threads Auto Bot & Quản Lý Bài Viết</h2>
+
+    <label for="token">Access Token mới (THAA...)</label>
+    <input id="token" type="password" placeholder="Dán Threads Access Token mới vào đây" />
+
+    <!-- PHẦN 1: ĐĂNG BÀI MỚI -->
+    <h3>1. Đăng bài viết mới</h3>
+    <div class="row">
+      <div>
+        <label for="mediaType">Loại bài</label>
+        <select id="mediaType">
+          <option value="TEXT">Văn bản (TEXT)</option>
+          <option value="IMAGE">Hình ảnh (IMAGE)</option>
+        </select>
+      </div>
+      <div>
+        <label for="imageUrl">Link ảnh công khai (nếu chọn IMAGE)</label>
+        <input id="imageUrl" type="text" placeholder="https://example.com/anh.jpg" />
+      </div>
+    </div>
+    <label for="newPostText">Nội dung bài viết</label>
+    <textarea id="newPostText" style="min-height: 70px; font-family: Arial, sans-serif;" placeholder="Nhập nội dung muốn đăng lên Threads..."></textarea>
+    <div class="actions">
+      <button id="btnPublish" type="button" class="success">Đăng bài ngay</button>
+    </div>
+
+    <!-- PHẦN 2: QUẢN LÝ, THỐNG KÊ & XÓA BÀI -->
+    <h3>2. Danh sách bài viết, Thống kê & Xóa bài</h3>
+    <div class="actions" style="margin-top: 6px;">
+      <button id="btnLoadPosts" type="button" class="secondary">Tải danh sách bài viết</button>
+    </div>
+    <div id="postList" class="post-list">
+      <div class="post-item" style="color:#57606a;">Chưa tải danh sách bài viết.</div>
+    </div>
+
+    <!-- PHẦN 3: TỰ ĐỘNG TRẢ LỜI BÌNH LUẬN -->
+    <h3>3. Tự động trả lời bình luận theo từ khóa</h3>
+    <div class="row">
+      <div>
+        <label for="interval">Chu kỳ quét (giây)</label>
+        <input id="interval" type="number" value="120" min="30" />
+      </div>
+      <div>
+        <label for="postLimit">Số bài viết gần nhất</label>
+        <input id="postLimit" type="number" value="10" min="1" max="50" />
+      </div>
+      <div>
+        <label for="maxPerUser">Tối đa trả lời / 1 người / 1 bài</label>
+        <input id="maxPerUser" type="number" value="1" min="1" max="20" />
+      </div>
+    </div>
+
+    <label for="rulesJson">Quy tắc từ khóa (JSON: mảng các object có keywords và reply)</label>
+    <textarea id="rulesJson">[
+  { "keywords": ["giá", "bao nhiêu", "phí"], "reply": "Chào bạn, mình đã gửi thông tin chi tiết qua phần mô tả nhé!" },
+  { "keywords": ["link", "đăng ký", "mã"], "reply": "Bạn xem đường dẫn ở bài ghim hoặc hồ sơ giúp mình nhé." }
+]</textarea>
+
+    <div class="actions">
+      <button id="btnStart" type="button">Bắt đầu chạy</button>
+      <button id="btnStop" type="button" class="danger">Dừng lại</button>
+      <button id="btnTestOnce" type="button" class="secondary">Quét 1 lần</button>
+    </div>
+
+    <p class="note">Lưu trong <code>localStorage</code>: ID bình luận đã trả lời và số lần đã trả lời theo từng người trên mỗi bài để tránh spam lặp.</p>
+    <div id="log" class="log">[Sẵn sàng] Nhập token và chọn chức năng muốn sử dụng.</div>
+  </div>
+
+  <script>
+    const BASE_URL = "https://graph.threads.net/v1.0";
+    const REPLIED_STORAGE_KEY = "threads_replied_ids_v1";
+    const USER_REPLY_COUNT_KEY = "threads_user_reply_counts_v1";
+    let timerId = null;
+    let isRunning = false;
+    let ownUsername = null;
+
+    const elToken = document.getElementById("token");
+    const elMediaType = document.getElementById("mediaType");
+    const elImageUrl = document.getElementById("imageUrl");
+    const elNewPostText = document.getElementById("newPostText");
+    const elPostList = document.getElementById("postList");
+    const elInterval = document.getElementById("interval");
+    const elPostLimit = document.getElementById("postLimit");
+    const elMaxPerUser = document.getElementById("maxPerUser");
+    const elRules = document.getElementById("rulesJson");
+    const elLog = document.getElementById("log");
+
+    function log(msg) {
+      const time = new Date().toLocaleTimeString("vi-VN");
+      elLog.textContent += `\n[${time}] ${msg}`;
+      elLog.scrollTop = elLog.scrollHeight;
+    }
+
+    function getRepliedSet() {
+      try {
+        const raw = localStorage.getItem(REPLIED_STORAGE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch {
+        return new Set();
+      }
+    }
+
+    function saveRepliedSet(set) {
+      localStorage.setItem(REPLIED_STORAGE_KEY, JSON.stringify([...set]));
+    }
+
+    function getUserReplyCounts() {
+      try {
+        const raw = localStorage.getItem(USER_REPLY_COUNT_KEY);
+        const obj = raw ? JSON.parse(raw) : {};
+        return obj && typeof obj === "object" ? obj : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveUserReplyCounts(counts) {
+      localStorage.setItem(USER_REPLY_COUNT_KEY, JSON.stringify(counts));
+    }
+
+    function getUserReplyCountOnPost(counts, postId, username) {
+      const u = (username || "").toLowerCase();
+      if (!u) return 0;
+      const key = `${postId}::${u}`;
+      return Number(counts[key] || 0);
+    }
+
+    function incUserReplyCountOnPost(counts, postId, username) {
+      const u = (username || "").toLowerCase();
+      if (!u) return;
+      const key = `${postId}::${u}`;
+      counts[key] = Number(counts[key] || 0) + 1;
+    }
+
+    async function apiGet(path, token, params = {}) {
+      const url = new URL(`${BASE_URL}/${path.replace(/^\/+/, "")}`);
+      url.searchParams.set("access_token", token);
+      for (const [k, v] of Object.entries(params)) {
+        url.searchParams.set(k, String(v));
+      }
+      const res = await fetch(url.toString());
+      const data = await res.json();
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${JSON.stringify(data)}`);
+      return data;
+    }
+
+    async function apiPost(path, token, bodyObj = {}) {
+      const url = new URL(`${BASE_URL}/${path.replace(/^\/+/, "")}`);
+      url.searchParams.set("access_token", token);
+      const form = new URLSearchParams();
+      for (const [k, v] of Object.entries(bodyObj)) {
+        if (v !== undefined && v !== null && v !== "") form.set(k, String(v));
+      }
+      const res = await fetch(url.toString(), {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: form.toString()
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${JSON.stringify(data)}`);
+      return data;
+    }
+
+    async function apiDelete(path, token) {
+      const url = new URL(`${BASE_URL}/${path.replace(/^\/+/, "")}`);
+      url.searchParams.set("access_token", token);
+      const res = await fetch(url.toString(), { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${JSON.stringify(data)}`);
+      return data;
+    }
+
+    // --- CHỨC NĂNG ĐĂNG BÀI MỚI ---
+    document.getElementById("btnPublish").addEventListener("click", async () => {
+      const token = elToken.value.trim();
+      if (!token) return log("Lỗi: Vui lòng nhập Access Token.");
+
+      const mediaType = elMediaType.value;
+      const text = elNewPostText.value.trim();
+      const imageUrl = elImageUrl.value.trim();
+
+      if (!text && mediaType === "TEXT") return log("Lỗi: Vui lòng nhập nội dung bài viết.");
+      if (mediaType === "IMAGE" && !imageUrl) return log("Lỗi: Vui lòng nhập link ảnh công khai.");
+
+      try {
+        log("Đang tạo container bài viết...");
+        const payload = { media_type: mediaType, text };
+        if (mediaType === "IMAGE") payload.image_url = imageUrl;
+
+        const container = await apiPost("me/threads", token, payload);
+        const waitMs = mediaType === "IMAGE" ? 10000 : 3000;
+        log(`Đã tạo container (${container.id}), chờ ${waitMs / 1000}s để xuất bản...`);
+        await new Promise((r) => setTimeout(r, waitMs));
+
+        const published = await apiPost("me/threads_publish", token, { creation_id: container.id });
+        log(`Đăng bài thành công! Post ID: ${published.id}`);
+        elNewPostText.value = "";
+        await loadPostsList();
+      } catch (err) {
+        log(`Lỗi đăng bài: ${err.message}`);
+      }
+    });
+
+    // --- CHỨC NĂNG XEM THỐNG KÊ BÀI VIẾT ---
+    async function fetchPostInsightsSummary(postId, token) {
+      const res = await apiGet(`${postId}/insights`, token, {
+        metric: "views,likes,replies,reposts,quotes"
+      });
+      const list = res.data || [];
+      const map = {};
+      for (const item of list) {
+        const val = item.values?.[0]?.value ?? item.total_value?.value ?? 0;
+        map[item.name] = val;
+      }
+      return `Views: ${map.views ?? 0} • Likes: ${map.likes ?? 0} • Replies: ${map.replies ?? 0} • Reposts: ${map.reposts ?? 0} • Quotes: ${map.quotes ?? 0}`;
+    }
+
+    // --- CHỨC NĂNG TẢI, THỐNG KÊ & XÓA BÀI VIẾT ---
+    async function loadPostsList() {
+      const token = elToken.value.trim();
+      if (!token) return log("Lỗi: Vui lòng nhập Access Token.");
+
+      const limit = Math.max(1, Number(elPostLimit.value) || 10);
+      const res = await apiGet("me/threads", token, {
+        fields: "id,text,media_type,timestamp",
+        limit
+      });
+      const posts = res.data || [];
+
+      if (!posts.length) {
+        elPostList.innerHTML = `<div class="post-item" style="color:#57606a;">Không có bài viết nào.</div>`;
+        return;
+      }
+
+      elPostList.innerHTML = "";
+      for (const p of posts) {
+        const item = document.createElement("div");
+        item.className = "post-item";
+
+        const info = document.createElement("div");
+        info.className = "post-info";
+
+        const title = document.createElement("div");
+        title.className = "post-text";
+        title.textContent = p.text || `[${p.media_type || "MEDIA"}] (Không có tiêu đề)`;
+
+        const meta = document.createElement("div");
+        meta.className = "post-id";
+        meta.textContent = `ID: ${p.id} • ${p.timestamp ? new Date(p.timestamp).toLocaleString("vi-VN") : ""}`;
+
+        const statsEl = document.createElement("div");
+        statsEl.className = "post-stats";
+        statsEl.style.display = "none";
+
+        info.appendChild(title);
+        info.appendChild(meta);
+        info.appendChild(statsEl);
+
+        const btnGroup = document.createElement("div");
+        btnGroup.className = "btn-group";
+
+        const statBtn = document.createElement("button");
+        statBtn.type = "button";
+        statBtn.className = "info small";
+        statBtn.textContent = "Thống kê";
+        statBtn.onclick = async () => {
+          try {
+            statsEl.style.display = "block";
+            statsEl.textContent = "Đang tải thống kê...";
+            const summary = await fetchPostInsightsSummary(p.id, token);
+            statsEl.textContent = summary;
+            log(`Thống kê bài ${p.id}: ${summary}`);
+          } catch (err) {
+            statsEl.textContent = `Lỗi thống kê: ${err.message}`;
+            log(`Lỗi thống kê bài ${p.id}: ${err.message}`);
+          }
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "danger small";
+        delBtn.textContent = "Xóa";
+        delBtn.onclick = async () => {
+          if (!confirm(`Xóa vĩnh viễn bài viết ID ${p.id}?`)) return;
+          try {
+            await apiDelete(p.id, token);
+            log(`Đã xóa bài viết ID: ${p.id}`);
+            item.remove();
+          } catch (err) {
+            log(`Lỗi xóa bài ${p.id}: ${err.message}`);
+          }
+        };
+
+        btnGroup.appendChild(statBtn);
+        btnGroup.appendChild(delBtn);
+
+        item.appendChild(info);
+        item.appendChild(btnGroup);
+        elPostList.appendChild(item);
+      }
+      log(`Đã tải ${posts.length} bài viết.`);
+    }
+
+    document.getElementById("btnLoadPosts").addEventListener("click", async () => {
+      try {
+        await loadPostsList();
+      } catch (err) {
+        log(`Lỗi tải danh sách bài: ${err.message}`);
+      }
+    });
+
+    // --- CHỨC NĂNG TỰ ĐỘNG TRẢ LỜI BÌNH LUẬN ---
+    function matchReply(commentText, rules) {
+      const lower = (commentText || "").toLowerCase();
+      for (const rule of rules) {
+        const kws = Array.isArray(rule.keywords) ? rule.keywords : [];
+        if (kws.some((kw) => kw && lower.includes(String(kw).toLowerCase()))) {
+          return rule.reply;
+        }
+      }
+      return null;
+    }
+
+    async function replyToComment(token, targetId, text) {
+      const container = await apiPost("me/threads", token, {
+        media_type: "TEXT",
+        text,
+        reply_to_id: targetId
+      });
+      await new Promise((r) => setTimeout(r, 3000));
+      return apiPost("me/threads_publish", token, {
+        creation_id: container.id
+      });
+    }
+
+    async function runOnce() {
+      const token = elToken.value.trim();
+      if (!token) {
+        log("Lỗi: Vui lòng nhập Access Token.");
+        return;
+      }
+
+      let rules;
+      try {
+        rules = JSON.parse(elRules.value);
+        if (!Array.isArray(rules)) throw new Error("Rules phải là mảng");
+      } catch (err) {
+        log(`Lỗi JSON quy tắc: ${err.message}`);
+        return;
+      }
+
+      const postLimit = Math.max(1, Number(elPostLimit.value) || 10);
+      const maxPerUser = Math.max(1, Number(elMaxPerUser.value) || 1);
+      const repliedSet = getRepliedSet();
+      const userCounts = getUserReplyCounts();
+
+      if (!ownUsername) {
+        const me = await apiGet("me", token, { fields: "id,username" });
+        ownUsername = me.username || "";
+        log(`Đã kết nối tài khoản @${ownUsername}`);
+      }
+
+      const postsRes = await apiGet("me/threads", token, { fields: "id,text", limit: postLimit });
+      const posts = postsRes.data || [];
+      let repliedCount = 0;
+
+      for (const post of posts) {
+        const repliesRes = await apiGet(`${post.id}/replies`, token, { fields: "id,text,username,timestamp" });
+        const replies = repliesRes.data || [];
+
+        for (const rep of replies) {
+          if (!rep.id || repliedSet.has(rep.id)) continue;
+
+          const repUser = rep.username || "";
+          if (ownUsername && repUser.toLowerCase() === ownUsername.toLowerCase()) {
+            repliedSet.add(rep.id);
+            continue;
+          }
+
+          const usedCount = getUserReplyCountOnPost(userCounts, post.id, repUser);
+          if (repUser && usedCount >= maxPerUser) {
+            repliedSet.add(rep.id);
+            log(`Bỏ qua bình luận từ @${repUser} trên bài ${post.id} (đã trả lời ${usedCount}/${maxPerUser} lần).`);
+            continue;
+          }
+
+          const replyText = matchReply(rep.text, rules);
+          if (!replyText) continue;
+
+          const pub = await replyToComment(token, rep.id, replyText);
+          repliedSet.add(rep.id);
+          incUserReplyCountOnPost(userCounts, post.id, repUser);
+          saveRepliedSet(repliedSet);
+          saveUserReplyCounts(userCounts);
+          repliedCount++;
+          log(`Đã trả lời @${repUser} (${usedCount + 1}/${maxPerUser} trên bài ${post.id}): "${rep.text}" -> ID ${pub.id}`);
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      }
+
+      log(`Hoàn tất 1 lượt quét. Đã trả lời mới: ${repliedCount}`);
+    }
+
+    document.getElementById("btnTestOnce").addEventListener("click", async () => {
+      try {
+        await runOnce();
+      } catch (err) {
+        log(`Lỗi: ${err.message}`);
+      }
+    });
+
+    document.getElementById("btnStart").addEventListener("click", async () => {
+      if (isRunning) return;
+      const sec = Math.max(30, Number(elInterval.value) || 120);
+      isRunning = true;
+      log(`Bắt đầu chạy tự động mỗi ${sec} giây...`);
+
+      const tick = async () => {
+        if (!isRunning) return;
+        try {
+          await runOnce();
+        } catch (err) {
+          log(`Lỗi chu kỳ: ${err.message}`);
+        }
+        if (isRunning) {
+          timerId = setTimeout(tick, sec * 1000);
+        }
+      };
+
+      await tick();
+    });
+
+    document.getElementById("btnStop").addEventListener("click", () => {
+      isRunning = false;
+      if (timerId) clearTimeout(timerId);
+      timerId = null;
+      log("Đã dừng vòng lặp tự động.");
+    });
+  </script>
+</body>
+</html>
